@@ -1,0 +1,523 @@
+-- ====================================================
+--  Jailbreak Utility V7 (Ultimate Edition) - SIMPLE FLY FIX
+--  Features: Fly (Works on Foot & in Cars), Travel, Aimbot, ESP, Noclip, Speed, InfJump
+-- ====================================================
+
+local Players            = game:GetService("Players")
+local UserInputService   = game:GetService("UserInputService")
+local RunService         = game:GetService("RunService")
+local TweenService       = game:GetService("TweenService")
+local StarterGui         = game:GetService("StarterGui")
+local Workspace          = game:GetService("Workspace")
+local Lighting           = game:GetService("Lighting")
+local LocalPlayer        = Players.LocalPlayer
+local Camera             = Workspace.CurrentCamera
+local Mouse              = LocalPlayer:GetMouse()
+local CoreGui            = game:GetService("CoreGui")
+
+-- ====================================================
+--  Settings & Variables
+-- ====================================================
+
+local SETTINGS = {
+	FlySpeed = 50,
+	WalkSpeed = 16,
+	EspEnabled = false,
+	Noclip = false,
+	InfJump = false,
+	LowGravity = false
+}
+
+local LOCATIONS = {
+	{Name = "Random Criminal", Pos = nil},
+	{Name = "Bank",            Pos = Vector3.new(-10, 18, 780)},
+	{Name = "Jewelry Store",   Pos = Vector3.new(140, 18, 1350)},
+	{Name = "Museum",          Pos = Vector3.new(1100, 105, 1250)},
+	{Name = "Power Plant",      Pos = Vector3.new(650, 38, 2350)},
+	{Name = "Volcano Base",     Pos = Vector3.new(1730, 50, -1730)},
+	{Name = "Casino",           Pos = Vector3.new(-250, 20, 4650)},
+	{Name = "Prison",           Pos = Vector3.new(-1140, 18, -1400)}
+}
+local locIndex = 1
+
+-- Flying Variables
+local flyEnabled = false
+local flyBV = nil
+local flyBG = nil
+local flyConnection = nil
+
+local aimbotEnabled, traveling = false, false
+local espContainer = Instance.new("Folder", CoreGui)
+espContainer.Name = "ESP_Container"
+
+-- ====================================================
+--  GUI Setup
+-- ====================================================
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "JailbreakHackGui_V7"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer.PlayerGui
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 360, 0, 380)
+Frame.Position = UDim2.new(0, 50, 0, 50)
+Frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+Frame.BorderSizePixel = 0
+Frame.Parent = ScreenGui
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 35)
+Title.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Title.Text = "LARB SYSTEM V7 - ULTIMATE"
+Title.TextColor3 = Color3.fromRGB(255, 50, 50)
+Title.Font = Enum.Font.GothamBlack
+Title.TextSize = 18
+Title.Parent = Frame
+
+local LeftCol = Instance.new("Frame", Frame)
+LeftCol.Size = UDim2.new(0.5, -10, 0.8, 0)
+LeftCol.Position = UDim2.new(0, 5, 0, 40)
+LeftCol.BackgroundTransparency = 1
+
+local RightCol = Instance.new("Frame", Frame)
+RightCol.Size = UDim2.new(0.5, -10, 0.8, 0)
+RightCol.Position = UDim2.new(0.5, 5, 0, 40)
+RightCol.BackgroundTransparency = 1
+
+local function createBtn(parent, text, order, color)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 0, 30)
+	btn.Position = UDim2.new(0, 0, 0, (order-1)*35)
+	btn.BackgroundColor3 = color or Color3.fromRGB(45, 45, 45)
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 14
+	btn.Text = text
+	btn.Parent = parent
+	return btn
+end
+
+-- UPDATED BUTTON TEXT TO REFLECT 'Q' KEY
+local FlyBtn      = createBtn(LeftCol, "Fly: OFF (Press Q)", 1, Color3.fromRGB(0, 100, 0))
+local NoclipBtn   = createBtn(LeftCol, "Noclip: OFF", 2)
+local InfJumpBtn  = createBtn(LeftCol, "Inf Jump: OFF", 3)
+local SpeedBtn    = createBtn(LeftCol, "Run Speed: Normal", 4)
+
+local AimbotBtn   = createBtn(RightCol, "Aimbot: OFF (RMB)", 1, Color3.fromRGB(60, 0, 0))
+local EspBtn      = createBtn(RightCol, "ESP (Wallhack): OFF", 2, Color3.fromRGB(0, 60, 60))
+local GravityBtn  = createBtn(RightCol, "Low Gravity: OFF", 3)
+local Fullbright  = createBtn(RightCol, "Fullbright: Click", 4)
+local RemoveDoor  = createBtn(RightCol, "Remove Doors (Local)", 5)
+
+local BottomFrame = Instance.new("Frame", Frame)
+BottomFrame.Size = UDim2.new(1, -10, 0, 100)
+BottomFrame.Position = UDim2.new(0, 5, 1, -110)
+BottomFrame.BackgroundTransparency = 1
+
+local LocBtn      = createBtn(BottomFrame, "Target: Random Criminal", 1, Color3.fromRGB(70, 70, 70))
+local TravelBtn   = createBtn(BottomFrame, "✈️ START TRAVEL ✈️", 2, Color3.fromRGB(0, 150, 0))
+
+local SpeedInput = Instance.new("TextBox", BottomFrame)
+SpeedInput.Size = UDim2.new(1, 0, 0, 25)
+SpeedInput.Position = UDim2.new(0, 0, 0, 75)
+SpeedInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+SpeedInput.TextColor3 = Color3.new(1,1,1)
+SpeedInput.PlaceholderText = "Fly Speed (Default: 50)"
+SpeedInput.Text = "50"
+
+-- ====================================================
+--  Notify Function
+-- ====================================================
+
+local function notify(t, m) 
+    pcall(function() 
+        StarterGui:SetCore("SendNotification",{Title=t,Text=m,Duration=2})
+    end) 
+end
+
+-- ====================================================
+--  Vehicle Detection
+-- ====================================================
+
+local function getVehicle()
+	local char = LocalPlayer.Character
+	if not char then return nil end
+	
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.SeatPart then
+		local seat = humanoid.SeatPart
+		local vehicle = seat.Parent
+		if vehicle and vehicle:IsA("Model") then
+			if not vehicle.PrimaryPart then
+				vehicle.PrimaryPart = seat
+			end
+			return vehicle
+		end
+	end
+	return nil
+end
+
+-- ====================================================
+--  FLY SYSTEM - SIMPLIFIED AND RELIABLE
+-- ====================================================
+
+local function getTarget()
+	local vehicle = getVehicle()
+	if vehicle and vehicle.PrimaryPart then
+		return vehicle.PrimaryPart
+	end
+	
+	local char = LocalPlayer.Character
+	if char and char:FindFirstChild("HumanoidRootPart") then
+		return char.HumanoidRootPart
+	end
+	
+	return nil
+end
+
+local function startFly()
+	local target = getTarget()
+	if not target then
+		notify("Error", "Cannot fly - no target found!")
+		return false
+	end
+	
+	if flyBV then flyBV:Destroy() end
+	if flyBG then flyBG:Destroy() end
+	
+	flyBV = Instance.new("BodyVelocity")
+	flyBV.Name = "FlyVelocity"
+	flyBV.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+	flyBV.Velocity = Vector3.new(0, 0, 0)
+	flyBV.Parent = target
+	
+	flyBG = Instance.new("BodyGyro")
+	flyBG.Name = "FlyGyro"
+	flyBG.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+	flyBG.P = 9e4
+	flyBG.CFrame = target.CFrame
+	flyBG.Parent = target
+	
+	return true
+end
+
+local function stopFly()
+	if flyBV then 
+		flyBV:Destroy() 
+		flyBV = nil 
+	end
+	if flyBG then 
+		flyBG:Destroy() 
+		flyBG = nil 
+	end
+end
+
+local function toggleFly()
+	flyEnabled = not flyEnabled
+	
+	if flyEnabled then
+		if startFly() then
+			FlyBtn.Text = "Fly: ON (Press Q)"
+			FlyBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+			notify("Fly", "Flying ON! WASD to move, Space=Up, Shift=Down")
+		else
+			flyEnabled = false
+		end
+	else
+		stopFly()
+		FlyBtn.Text = "Fly: OFF (Press Q)"
+		FlyBtn.BackgroundColor3 = Color3.fromRGB(0, 100, 0)
+		notify("Fly", "Flying OFF!")
+	end
+end
+
+-- ====================================================
+--  ESP Logic
+-- ====================================================
+
+local function updateESP()
+	espContainer:ClearChildren()
+	if not SETTINGS.EspEnabled then return end
+	
+	for _, plr in pairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			local team = (plr.Team and plr.Team.Name) or "None"
+			local color = Color3.new(1,1,1)
+			
+			if team == "Police" then color = Color3.fromRGB(0, 100, 255)
+			elseif team == "Prisoner" then color = Color3.fromRGB(255, 150, 0)
+			elseif team == "Criminal" then color = Color3.fromRGB(255, 0, 0) end
+			
+			local hl = Instance.new("Highlight")
+			hl.Parent = espContainer
+			hl.Adornee = plr.Character
+			hl.FillColor = color
+			hl.OutlineColor = Color3.new(0,0,0)
+			hl.FillTransparency = 0.5
+		end
+	end
+end
+task.spawn(function() while task.wait(1) do updateESP() end end)
+
+-- ====================================================
+--  Infinite Jump
+-- ====================================================
+
+UserInputService.JumpRequest:Connect(function()
+	if SETTINGS.InfJump and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+		LocalPlayer.Character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping")
+	end
+end)
+
+-- ====================================================
+--  Noclip Loop
+-- ====================================================
+
+RunService.Stepped:Connect(function()
+	if SETTINGS.Noclip and LocalPlayer.Character then
+		for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+			if part:IsA("BasePart") then 
+				part.CanCollide = false 
+			end
+		end
+	end
+end)
+
+-- ====================================================
+--  Travel Function
+-- ====================================================
+
+local function travelTo(pos)
+	if traveling then return end
+	local v = getVehicle()
+	if not v or not v.PrimaryPart then notify("Error","Sit in vehicle!") return end
+	
+	traveling = true
+	local root = v.PrimaryPart
+	root.Anchored = true
+	notify("Auto-Pilot", "Taking off...")
+	
+	TweenService:Create(root, TweenInfo.new(1), {CFrame = CFrame.new(root.Position.X, 350, root.Position.Z)}):Play()
+	task.wait(1.1)
+	
+	local dest = Vector3.new(pos.X, 350, pos.Z)
+	local dist = (root.Position - dest).Magnitude
+	local time = math.max(1, dist / 400)
+	
+	local cf = CFrame.lookAt(root.Position, dest)
+	root.CFrame = cf
+	TweenService:Create(root, TweenInfo.new(time, Enum.EasingStyle.Linear), {CFrame = CFrame.new(dest)*cf.Rotation}):Play()
+	task.wait(time)
+	
+	TweenService:Create(root, TweenInfo.new(1.5), {CFrame = CFrame.new(pos + Vector3.new(0,5,0))*cf.Rotation}):Play()
+	task.wait(1.6)
+	
+	root.Anchored = false
+	traveling = false
+end
+
+-- ====================================================
+--  Button Events
+-- ====================================================
+
+FlyBtn.MouseButton1Click:Connect(toggleFly)
+
+NoclipBtn.MouseButton1Click:Connect(function()
+	SETTINGS.Noclip = not SETTINGS.Noclip
+	NoclipBtn.Text = "Noclip: " .. (SETTINGS.Noclip and "ON" or "OFF")
+	notify("Noclip", SETTINGS.Noclip and "Walk through walls!" or "Disabled")
+end)
+
+InfJumpBtn.MouseButton1Click:Connect(function()
+	SETTINGS.InfJump = not SETTINGS.InfJump
+	InfJumpBtn.Text = "Inf Jump: " .. (SETTINGS.InfJump and "ON" or "OFF")
+end)
+
+SpeedBtn.MouseButton1Click:Connect(function()
+	if SETTINGS.WalkSpeed == 16 then 
+		SETTINGS.WalkSpeed = 50 
+		SpeedBtn.Text = "Run Speed: Fast"
+	elseif SETTINGS.WalkSpeed == 50 then 
+		SETTINGS.WalkSpeed = 100 
+		SpeedBtn.Text = "Run Speed: Super"
+	else 
+		SETTINGS.WalkSpeed = 16 
+		SpeedBtn.Text = "Run Speed: Normal" 
+	end
+	if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+		LocalPlayer.Character.Humanoid.WalkSpeed = SETTINGS.WalkSpeed
+	end
+end)
+
+AimbotBtn.MouseButton1Click:Connect(function()
+	aimbotEnabled = not aimbotEnabled
+	AimbotBtn.Text = "Aimbot: " .. (aimbotEnabled and "ON" or "OFF")
+end)
+
+EspBtn.MouseButton1Click:Connect(function()
+	SETTINGS.EspEnabled = not SETTINGS.EspEnabled
+	EspBtn.Text = "ESP: " .. (SETTINGS.EspEnabled and "ON" or "OFF")
+	updateESP()
+end)
+
+GravityBtn.MouseButton1Click:Connect(function()
+	SETTINGS.LowGravity = not SETTINGS.LowGravity
+	Workspace.Gravity = SETTINGS.LowGravity and 50 or 196.2
+	GravityBtn.Text = "Low Gravity: " .. (SETTINGS.LowGravity and "ON" or "OFF")
+end)
+
+Fullbright.MouseButton1Click:Connect(function()
+	Lighting.ClockTime = 12
+	Lighting.Brightness = 2
+	Lighting.GlobalShadows = false
+	Lighting.OutdoorAmbient = Color3.new(1,1,1)
+	notify("Visuals", "Lights on!")
+end)
+
+RemoveDoor.MouseButton1Click:Connect(function()
+	for _, v in pairs(workspace:GetDescendants()) do
+		if v.Name == "Door" or v.Name == "Glass" or v.Name == "Laser" then
+			v:Destroy()
+		end
+	end
+	notify("World", "Removed doors/lasers locally.")
+end)
+
+LocBtn.MouseButton1Click:Connect(function()
+	locIndex = locIndex + 1
+	if locIndex > #LOCATIONS then locIndex = 1 end
+	LocBtn.Text = "Target: " .. LOCATIONS[locIndex].Name
+end)
+
+TravelBtn.MouseButton1Click:Connect(function()
+	local pos = LOCATIONS[locIndex].Pos
+	if LOCATIONS[locIndex].Name == "Random Criminal" then
+		local list = {}
+		for _, p in pairs(Players:GetPlayers()) do
+			if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") and p.Team then
+				if p.Team.Name == "Criminal" or p.Team.Name == "Prisoner" then
+					table.insert(list, p.Character.HumanoidRootPart.Position)
+				end
+			end
+		end
+		if #list > 0 then 
+			pos = list[math.random(1, #list)] 
+		else 
+			notify("Error", "No criminals found") 
+			return 
+		end
+	end
+	if pos then 
+		task.spawn(function() travelTo(pos) end) 
+	end
+end)
+
+SpeedInput.FocusLost:Connect(function()
+	local n = tonumber(SpeedInput.Text)
+	if n and n > 0 then 
+		SETTINGS.FlySpeed = n 
+	else
+		SETTINGS.FlySpeed = 50
+		SpeedInput.Text = "50"
+	end
+end)
+
+-- ====================================================
+--  KEYBOARD TOGGLE - CHANGED TO Q
+-- ====================================================
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	
+	if input.KeyCode == Enum.KeyCode.Q then
+		toggleFly()
+	end
+end)
+
+-- ====================================================
+--  MAIN FLIGHT LOOP
+-- ====================================================
+
+RunService.RenderStepped:Connect(function()
+	local char = LocalPlayer.Character
+	local cam = Workspace.CurrentCamera
+	
+	if char and char:FindFirstChild("Humanoid") then
+		char.Humanoid.WalkSpeed = SETTINGS.WalkSpeed
+	end
+	
+	if flyEnabled and flyBV and flyBV.Parent then
+		local currentTarget = getTarget()
+		if currentTarget and flyBV.Parent ~= currentTarget then
+			stopFly()
+			startFly()
+		end
+		
+		local moveDir = Vector3.new(0, 0, 0)
+		
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then 
+			moveDir = moveDir + cam.CFrame.LookVector 
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then 
+			moveDir = moveDir - cam.CFrame.LookVector 
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then 
+			moveDir = moveDir - cam.CFrame.RightVector 
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then 
+			moveDir = moveDir + cam.CFrame.RightVector 
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then 
+			moveDir = moveDir + Vector3.new(0, 1, 0) 
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then 
+			moveDir = moveDir - Vector3.new(0, 1, 0) 
+		end
+		
+		if moveDir.Magnitude > 0 then
+			flyBV.Velocity = moveDir.Unit * SETTINGS.FlySpeed
+		else
+			flyBV.Velocity = Vector3.new(0, 0, 0)
+		end
+		
+		if flyBG and flyBG.Parent then
+			flyBG.CFrame = CFrame.new(flyBV.Parent.Position, flyBV.Parent.Position + cam.CFrame.LookVector)
+		end
+	end
+	
+	if aimbotEnabled and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+		local closest, target = math.huge, nil
+		for _, v in pairs(Players:GetPlayers()) do
+			if v ~= LocalPlayer and v.Character and v.Character:FindFirstChild("Head") then
+				local isTeam = LocalPlayer.Team and v.Team and LocalPlayer.Team == v.Team
+				if not isTeam then
+					local pos, vis = cam:WorldToViewportPoint(v.Character.Head.Position)
+					if vis then
+						local dist = (Vector2.new(Mouse.X, Mouse.Y) - Vector2.new(pos.X, pos.Y)).Magnitude
+						if dist < 200 and dist < closest then
+							closest = dist
+							target = v.Character.Head
+						end
+					end
+				end
+			end
+		end
+		if target then 
+			cam.CFrame = CFrame.new(cam.CFrame.Position, target.Position) 
+		end
+	end
+end)
+
+-- ====================================================
+--  Character Reset Handler
+-- ====================================================
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+	stopFly()
+	flyEnabled = false
+	FlyBtn.Text = "Fly: OFF (Press Q)"
+	FlyBtn.BackgroundColor3 = Color3.fromRGB(0, 100, 0)
+end)
+
+notify("LARB SYSTEM V7", "Loaded! Press Q or click Fly button to fly.")
